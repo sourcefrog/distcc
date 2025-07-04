@@ -1,0 +1,23 @@
+option('pump_mode', type: 'feature', value: 'auto',
+       description: 'Enable pump mode (include server support), requires Python >= 3.1')
+
+option('rfc2553', type: 'boolean', value: false,
+       description: 'Use getaddrinfo, getnameinfo, etc. (RFC2553 functions)')
+
+option('gnome', type: 'boolean', value: false,
+       description: 'Build GNOME-based monitor (distccmon-gnome)')
+
+option('gtk', type: 'boolean', value: false,
+       description: 'Build GTK+-based monitor (distccmon-gnome)')
+
+option('avahi', type: 'feature', value: 'auto',
+       description: 'Enable Avahi/Zeroconf support for service discovery')
+
+option('profile', type: 'boolean', value: false,
+       description: 'Enable profiling support (gprof)')
+
+option('treat_warnings_as_errors', type: 'boolean', value: true,
+       description: 'Treat warnings as errors')
+
+option('tests', type: 'feature', value: 'auto',
+       description: 'Build test programs')

@@ -1,0 +1,278 @@
+#!/bin/bash
+
+# Backward compatibility wrapper script for distcc Meson build system
+# This script provides autotools-like configure interface for Meson
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# Default values
+PREFIX="/usr/local"
+BINDIR=""
+SBINDIR=""
+LIBDIR=""
+DATADIR=""
+MANDIR=""
+SYSCONFDIR=""
+BUILD_TYPE="release"
+PUMP_MODE="auto"
+RFC2553="false"
+GNOME="false"
+GTK="false"
+AVAHI="auto"
+PROFILE="false"
+TREAT_WARNINGS_AS_ERRORS="true"
+TESTS="auto"
+HELP="false"
+VERBOSE="false"
+BUILD_DIR="build"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+print_help() {
+    cat << EOF
+\`configure.meson' wrapper script for distcc Meson build system
+
+Usage: $0 [OPTION]...
+
+Configuration options:
+  --help                  display this help and exit
+  --prefix=PREFIX         install architecture-independent files in PREFIX
+                          [/usr/local]
+  --bindir=DIR            user executables [PREFIX/bin]
+  --sbindir=DIR           system admin executables [PREFIX/sbin]
+  --libdir=DIR            object code libraries [PREFIX/lib]
+  --datadir=DIR           read-only architecture-independent data [PREFIX/share]
+  --mandir=DIR            man documentation [PREFIX/share/man]
+  --sysconfdir=DIR        read-only single-machine data [PREFIX/etc]
+
+Build options:
+  --enable-debug          enable debug build (default: release)
+  --enable-profile        enable profiling support
+  --disable-werror        don't treat warnings as errors
+  --enable-rfc2553        use RFC2553 functions (getaddrinfo, getnameinfo)
+
+Feature options:
+  --enable-pump-mode      enable pump mode (include server support)
+  --disable-pump-mode     disable pump mode
+  --with-gnome            build GNOME-based monitor
+  --with-gtk              build GTK+-based monitor
+  --enable-avahi          enable Avahi/Zeroconf support
+  --disable-avahi         disable Avahi/Zeroconf support
+
+Test options:
+  --enable-tests          build test programs
+  --disable-tests         don't build test programs
+
+Environment variables:
+  CC                      C compiler command
+  CFLAGS                  C compiler flags
+  LDFLAGS                 linker flags
+  CPPFLAGS                preprocessor flags
+  PKG_CONFIG_PATH         path to pkg-config files
+  PYTHON                  Python interpreter
+
+Examples:
+  $0 --prefix=/usr --enable-pump-mode --with-gtk
+  $0 --prefix=\$HOME/.local --disable-werror --enable-debug
+
+This script is a compatibility wrapper around Meson. For advanced usage,
+consider using Meson directly:
+  meson setup build --prefix=/usr -Dpump_mode=enabled -Dgtk=true
+  ninja -C build
+EOF
+}
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --help|-h)
+            print_help
+            exit 0
+            ;;
+        --prefix=*)
+            PREFIX="${1#*=}"
+            shift
+            ;;
+        --bindir=*)
+            BINDIR="${1#*=}"
+            shift
+            ;;
+        --sbindir=*)
+            SBINDIR="${1#*=}"
+            shift
+            ;;
+        --libdir=*)
+            LIBDIR="${1#*=}"
+            shift
+            ;;
+        --datadir=*)
+            DATADIR="${1#*=}"
+            shift
+            ;;
+        --mandir=*)
+            MANDIR="${1#*=}"
+            shift
+            ;;
+        --sysconfdir=*)
+            SYSCONFDIR="${1#*=}"
+            shift
+            ;;
+        --enable-debug)
+            BUILD_TYPE="debug"
+            shift
+            ;;
+        --enable-profile)
+            PROFILE="true"
+            shift
+            ;;
+        --disable-werror)
+            TREAT_WARNINGS_AS_ERRORS="false"
+            shift
+            ;;
+        --enable-rfc2553)
+            RFC2553="true"
+            shift
+            ;;
+        --enable-pump-mode)
+            PUMP_MODE="enabled"
+            shift
+            ;;
+        --disable-pump-mode)
+            PUMP_MODE="disabled"
+            shift
+            ;;
+        --with-gnome)
+            GNOME="true"
+            shift
+            ;;
+        --with-gtk)
+            GTK="true"
+            shift
+            ;;
+        --enable-avahi)
+            AVAHI="enabled"
+            shift
+            ;;
+        --disable-avahi)
+            AVAHI="disabled"
+            shift
+            ;;
+        --enable-tests)
+            TESTS="enabled"
+            shift
+            ;;
+        --disable-tests)
+            TESTS="disabled"
+            shift
+            ;;
+        --verbose|-v)
+            VERBOSE="true"
+            shift
+            ;;
+        --build-dir=*)
+            BUILD_DIR="${1#*=}"
+            shift
+            ;;
+        *)
+            echo "Unknown option: $1"
+            echo "Try '$0 --help' for more information."
+            exit 1
+            ;;
+    esac
+done
+
+# Check for required tools
+if ! command -v meson &> /dev/null; then
+    echo -e "${RED}Error:${NC} meson is not installed."
+    echo "Please install it first:"
+    echo "  Ubuntu/Debian: sudo apt install meson"
+    echo "  Fedora/CentOS: sudo dnf install meson"
+    echo "  macOS: brew install meson"
+    exit 1
+fi
+
+if ! command -v ninja &> /dev/null; then
+    echo -e "${RED}Error:${NC} ninja is not installed."
+    echo "Please install it first:"
+    echo "  Ubuntu/Debian: sudo apt install ninja-build"
+    echo "  Fedora/CentOS: sudo dnf install ninja-build"
+    echo "  macOS: brew install ninja"
+    exit 1
+fi
+
+# Build meson arguments
+MESON_ARGS=()
+
+# Standard directories
+MESON_ARGS+=("--prefix=$PREFIX")
+[[ -n "$BINDIR" ]] && MESON_ARGS+=("--bindir=$BINDIR")
+[[ -n "$SBINDIR" ]] && MESON_ARGS+=("--sbindir=$SBINDIR")
+[[ -n "$LIBDIR" ]] && MESON_ARGS+=("--libdir=$LIBDIR")
+[[ -n "$DATADIR" ]] && MESON_ARGS+=("--datadir=$DATADIR")
+[[ -n "$MANDIR" ]] && MESON_ARGS+=("--mandir=$MANDIR")
+[[ -n "$SYSCONFDIR" ]] && MESON_ARGS+=("--sysconfdir=$SYSCONFDIR")
+
+# Build type
+MESON_ARGS+=("--buildtype=$BUILD_TYPE")
+
+# Project options
+MESON_ARGS+=("-Dpump_mode=$PUMP_MODE")
+MESON_ARGS+=("-Drfc2553=$RFC2553")
+MESON_ARGS+=("-Dgnome=$GNOME")
+MESON_ARGS+=("-Dgtk=$GTK")
+MESON_ARGS+=("-Davahi=$AVAHI")
+MESON_ARGS+=("-Dprofile=$PROFILE")
+MESON_ARGS+=("-Dtreat_warnings_as_errors=$TREAT_WARNINGS_AS_ERRORS")
+MESON_ARGS+=("-Dtests=$TESTS")
+
+# Show configuration
+echo -e "${BLUE}distcc configure (Meson wrapper)${NC}"
+echo -e "${BLUE}================================${NC}"
+echo "Install prefix: $PREFIX"
+echo "Build type: $BUILD_TYPE"
+echo "Pump mode: $PUMP_MODE"
+echo "RFC2553: $RFC2553"
+echo "GNOME: $GNOME"
+echo "GTK: $GTK"
+echo "Avahi: $AVAHI"
+echo "Profile: $PROFILE"
+echo "Treat warnings as errors: $TREAT_WARNINGS_AS_ERRORS"
+echo "Tests: $TESTS"
+echo "Build directory: $BUILD_DIR"
+echo ""
+
+# Clean up old build if it exists
+if [[ -d "$BUILD_DIR" ]]; then
+    echo -e "${YELLOW}Removing existing build directory...${NC}"
+    rm -rf "$BUILD_DIR"
+fi
+
+# Run meson setup
+echo -e "${GREEN}Running meson setup...${NC}"
+if [[ "$VERBOSE" == "true" ]]; then
+    echo "meson setup $BUILD_DIR ${MESON_ARGS[*]}"
+fi
+
+meson setup "$BUILD_DIR" "${MESON_ARGS[@]}"
+
+echo ""
+echo -e "${GREEN}Configuration completed successfully!${NC}"
+echo ""
+echo "Next steps:"
+echo "  Build:    ninja -C $BUILD_DIR"
+echo "  Test:     meson test -C $BUILD_DIR"
+echo "  Install:  ninja -C $BUILD_DIR install"
+echo ""
+echo "To reconfigure:"
+echo "  $0 [options]"
+echo ""
+echo "For advanced configuration:"
+echo "  meson configure $BUILD_DIR [options]"
